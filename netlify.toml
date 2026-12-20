@@ -10,6 +10,10 @@
 [build.environment]
   NODE_VERSION = "22"
   NEXT_TELEMETRY_DISABLED = "1"
+  # NEXT_PUBLIC_SITE_URL is the public site address; it is intentionally
+  # embedded in the HTML (canonical/OpenGraph tags), so it is not a secret.
+  # Turso credentials are still scanned.
+  SECRETS_SCAN_OMIT_KEYS = "NEXT_PUBLIC_SITE_URL"
 
 # Required environment variables (set in Netlify → Site configuration →
 # Environment variables, NOT in this file):
