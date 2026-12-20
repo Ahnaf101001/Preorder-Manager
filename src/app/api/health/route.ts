@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { isAuthEnabled } from "@/lib/auth";
 import { getDatabaseMode, getDb } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
@@ -11,11 +12,14 @@ export async function GET() {
     service: "preorder-manager",
     timestamp: new Date().toISOString(),
     environment: process.env.CONTEXT || process.env.NODE_ENV || "unknown",
+    adminProtection: isAuthEnabled() ? "enabled" : "disabled",
   };
 
   try {
     const db = await getDb();
-    const result = await db.execute("SELECT COUNT(*) AS n FROM preorders");
+    const result = await db.execute(
+      "SELECT (SELECT COUNT(*) FROM preorders) AS n, (SELECT COUNT(*) FROM products) AS p, (SELECT COUNT(*) FROM orders) AS o",
+    );
     return NextResponse.json(
       {
         ...base,
@@ -25,6 +29,8 @@ export async function GET() {
           mode,
           persistent: mode !== "ephemeral",
           preorders: Number(result.rows[0]?.n ?? 0),
+          products: Number(result.rows[0]?.p ?? 0),
+          orders: Number(result.rows[0]?.o ?? 0),
           latencyMs: Date.now() - started,
         },
       },

@@ -12,7 +12,7 @@ export default function ErrorBoundary({ error, retry }: { error: unknown; retry:
   }, [error]);
 
   return (
-    <div className="flex min-h-[60vh] items-center justify-center">
+    <div className="flex min-h-[70dvh] items-center justify-center px-4">
       <div className="glass w-full max-w-md animate-scale-in p-8 text-center">
         <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-rose-500/10 text-rose-600 dark:text-rose-400">
           <AlertIcon size={22} />
@@ -26,7 +26,7 @@ export default function ErrorBoundary({ error, retry }: { error: unknown; retry:
           <button type="button" onClick={() => retry()} className="btn btn-primary">
             <RefreshIcon size={15} /> Try again
           </button>
-          <Link href="/preorders" className="btn btn-secondary">
+          <Link href="/dashboard" className="btn btn-secondary">
             Dashboard
           </Link>
         </div>

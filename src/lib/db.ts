@@ -1,5 +1,6 @@
 import "server-only";
 import type { Client } from "@libsql/client";
+import { COMMERCE_SCHEMA, seedCommerce } from "@/lib/seed";
 
 /**
  * Database access layer.
@@ -68,6 +69,7 @@ const SCHEMA = [
   `CREATE INDEX IF NOT EXISTS idx_preorders_created_at ON preorders (created_at)`,
   `CREATE INDEX IF NOT EXISTS idx_preorders_starts_at ON preorders (starts_at)`,
   `CREATE TABLE IF NOT EXISTS app_meta (key TEXT PRIMARY KEY, value TEXT)`,
+  ...COMMERCE_SCHEMA,
 ];
 
 /** Normalises legacy "YYYY-MM-DD HH:MM:SS" (UTC) values to ISO-8601 so that
@@ -132,19 +134,22 @@ async function initSchema(client: Client): Promise<void> {
   const claim = await client.execute(
     "INSERT OR IGNORE INTO app_meta (key, value) VALUES ('demo_seeded', strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))",
   );
-  if (claim.rowsAffected !== 1) return;
+  if (claim.rowsAffected === 1) {
+    const count = await client.execute("SELECT COUNT(*) AS n FROM preorders");
+    if (Number(count.rows[0]?.n ?? 0) === 0) {
+      await client.batch(
+        sampleRows().map((args) => ({
+          sql: `INSERT INTO preorders (name, products, preorder_when, starts_at, ends_at, status)
+                VALUES (?, ?, ?, ?, ?, ?)`,
+          args,
+        })),
+        "write",
+      );
+    }
+  }
 
-  const count = await client.execute("SELECT COUNT(*) AS n FROM preorders");
-  if (Number(count.rows[0]?.n ?? 0) > 0) return;
-
-  await client.batch(
-    sampleRows().map((args) => ({
-      sql: `INSERT INTO preorders (name, products, preorder_when, starts_at, ends_at, status)
-            VALUES (?, ?, ?, ?, ?, ?)`,
-      args,
-    })),
-    "write",
-  );
+  // Catalog, customer orders and store settings (same once-only claim).
+  await seedCommerce(client);
 }
 
 /** Returns a ready-to-use client with the schema guaranteed to exist. */

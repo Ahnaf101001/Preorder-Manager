@@ -184,6 +184,13 @@ export async function setPreorderStatus(id: number, status: boolean): Promise<Pr
 
 export async function deletePreorder(id: number): Promise<boolean> {
   const db = await getDb();
-  const result = await db.execute({ sql: "DELETE FROM preorders WHERE id = ?", args: [id] });
+  // Products linked to this campaign become standalone catalog items.
+  const [, result] = await db.batch(
+    [
+      { sql: "UPDATE products SET campaign_id = NULL WHERE campaign_id = ?", args: [id] },
+      { sql: "DELETE FROM preorders WHERE id = ?", args: [id] },
+    ],
+    "write",
+  );
   return result.rowsAffected > 0;
 }

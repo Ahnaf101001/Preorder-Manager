@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { jsonError, readJson, withErrorHandling } from "@/lib/api";
+import { jsonError, readJson, withStaff } from "@/lib/api";
 import { FILTERS, SORT_FIELDS, createPreorder, listPreorders } from "@/lib/preorders";
 import { validatePreorderInput } from "@/lib/validation";
 import type { FilterTab, SortField } from "@/types";
@@ -12,7 +12,7 @@ function clampInt(value: string | null, fallback: number, min: number, max: numb
   return Math.min(max, Math.max(min, n));
 }
 
-export const GET = withErrorHandling(async (request: NextRequest) => {
+export const GET = withStaff(async (request: NextRequest) => {
   const sp = request.nextUrl.searchParams;
   const filter = sp.get("filter") as FilterTab;
   const sortField = sp.get("sortField") as SortField;
@@ -29,7 +29,7 @@ export const GET = withErrorHandling(async (request: NextRequest) => {
   return NextResponse.json(result);
 });
 
-export const POST = withErrorHandling(async (request: NextRequest) => {
+export const POST = withStaff(async (request: NextRequest) => {
   const parsed = await readJson(request);
   if (!parsed.ok) return jsonError(400, "Request body must be valid JSON.");
 

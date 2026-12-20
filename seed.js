@@ -1,4 +1,6 @@
-/* Resets the preorders table to sample data. DESTRUCTIVE: deletes all rows.
+/* Resets the demo data. DESTRUCTIVE: deletes all campaigns, products and orders.
+ * Campaigns are re-inserted here; the product catalog and sample orders are
+ * re-seeded by the app on its next start (it sees empty tables and no marker).
  * Run with: npm run db:seed   (loads .env automatically if present) */
 const { SCHEMA, db } = require("./setup-db.js");
 
@@ -24,8 +26,12 @@ const rows = [
 
 async function seed() {
   await db.batch(SCHEMA, "write");
+  const tables = new Set((await db.execute("SELECT name FROM sqlite_master WHERE type = 'table'")).rows.map((r) => String(r.name)));
+  const wipe = ["order_events", "orders", "products"].filter((t) => tables.has(t)).map((t) => `DELETE FROM ${t}`);
+  if (tables.has("app_meta")) wipe.push("DELETE FROM app_meta WHERE key = 'demo_commerce_seeded'");
   await db.batch(
     [
+      ...wipe,
       "DELETE FROM preorders",
       ...rows.map((args) => ({
         sql: "INSERT INTO preorders (name, products, preorder_when, starts_at, ends_at, status) VALUES (?, ?, ?, ?, ?, ?)",
@@ -34,7 +40,7 @@ async function seed() {
     ],
     "write",
   );
-  console.log(`✅ Database seeded with ${rows.length} preorders!`);
+  console.log(`✅ Database reset: ${rows.length} campaigns inserted; catalog and orders re-seed on the next app start.`);
 }
 
 seed()

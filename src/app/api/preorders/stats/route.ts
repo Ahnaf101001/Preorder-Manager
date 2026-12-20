@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
-import { withErrorHandling } from "@/lib/api";
+import { withStaff } from "@/lib/api";
 import { getPreorderStats } from "@/lib/preorders";
 
 export const dynamic = "force-dynamic";
 
-export const GET = withErrorHandling(async () => {
+export const GET = withStaff(async () => {
   return NextResponse.json(await getPreorderStats());
 });

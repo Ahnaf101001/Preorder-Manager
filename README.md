@@ -1,43 +1,58 @@
 # Preorder Manager
 
-A full-stack preorder campaign dashboard built with **Next.js 16 (App Router)**, **TypeScript**, **Tailwind CSS v4** and **libSQL** (SQLite locally, [Turso](https://turso.tech) in production). Deployed on Netlify at **https://preordermanager.netlify.app**.
+A full-stack **preorder commerce platform** built with **Next.js 16 (App Router)**, **TypeScript**, **Tailwind CSS v4** and **libSQL** (SQLite locally, [Turso](https://turso.tech) in production). Merchants schedule campaigns, manage a capped catalog and fulfil orders; customers reserve products with a deposit and track their order. Deployed on Netlify at **https://preordermanager.netlify.app**.
 
 | Layer | Technology |
 |---|---|
-| Framework | Next.js 16.5 (App Router, Route Handlers, Turbopack) |
+| Framework | Next.js 16.5 (App Router, Route Handlers, Proxy, Turbopack) |
 | Language | TypeScript (strict) |
 | Database | libSQL via `@libsql/client` — Turso in production, SQLite file locally |
-| Styling | Tailwind CSS v4, light/dark themes |
+| Styling | Tailwind CSS v4, light/dark themes, hand-built SVG/CSS charts (no chart library) |
 | Hosting | Netlify (Next.js Runtime — no separate backend needed) |
 
-> **Note on Prisma:** The assessment specified Prisma + SQLite. Prisma's binary engines could not be downloaded in the original build environment, so the app uses `@libsql/client` with hand-written, fully parameterised SQL. `prisma/schema.prisma` documents the equivalent model.
+> **Note on Prisma:** The assessment specified Prisma + SQLite. Prisma's binary engines could not be downloaded in the original build environment, so the app uses `@libsql/client` with hand-written, fully parameterised SQL. `prisma/schema.prisma` documents the equivalent campaign model.
 
 ---
 
+## Pages
+
+| Route | Audience | What it does |
+|---|---|---|
+| `/` | Public | Landing page with live store metrics, upcoming releases, *Open Dashboard* / *Place a Preorder* CTAs |
+| `/order` | Customers | Checkout portal: pick a product + quantity, contact & shipping details, live deposit/balance summary, confirmation code |
+| `/track` | Customers | Look up an order by reference + email or phone; progress timeline, payment and ship date |
+| `/dashboard` | Staff | KPIs (total, pending, ready to ship, fulfilled revenue, stock alerts), pipeline chart, recent orders, cash summary |
+| `/orders` | Staff | Search (name/email/phone/reference), status tabs with counts, sort by date/amount/customer, pagination, CSV export, inline status changes |
+| `/orders/new` | Staff | Create an order from the catalog or as a custom item; automatic total, deposit and balance |
+| `/orders/:id` | Staff | Workflow buttons, payment status, timeline + internal notes, edit contact, delete, printable receipt |
+| `/products` | Staff | Catalog: SKU, price, deposit, release date, max cap with reserved-vs-remaining bar, campaign link, archive |
+| `/preorders` | Staff | **Assessment core** — preorder campaigns list (filter, search, sort, paginate, bulk actions) with create/edit at `/preorders/create` and `/preorders/:id` |
+| `/analytics` | Staff | Daily & weekly order trends, top products, status breakdown, deposits vs balance — every chart has a table view |
+| `/settings` | Staff | Store name, currency, default deposit %, order ID prefix, support email, live system health |
+| `/login` | Staff | Shown only when `ADMIN_PASSWORD` is set |
+
 ## Features
 
-**Dashboard**
-- KPI strip: total preorders, live now, scheduled, inactive, products covered
-- Filter tabs with live counts: All · Live · Scheduled · Ended · Active · Inactive
-- Debounced search by name or `#ID` (press <kbd>/</kbd> to focus)
-- Sortable columns (name, products, start, end, created), server-side pagination
-- Inline status toggle with optimistic updates and rollback on failure
-- Bulk select → activate / deactivate / delete
-- Responsive table on desktop, card list on mobile (375px → 1440px+)
-- Skeleton loading, empty states, error states, toast notifications
+**Commerce workflow**
+- Order lifecycle `pending → confirmed → processing → fulfilled` (+ `cancelled`, reopenable); invalid transitions are rejected with `409`
+- Payment tracking: unpaid · deposit paid · paid in full · refunded; collected vs outstanding amounts
+- Capacity caps enforced **atomically** in SQL (`INSERT … SELECT … WHERE` guard), so concurrent checkouts can never oversell
+- Products tied to a campaign are only orderable while that campaign is live
+- Audit timeline for every order (created, status, payment, notes, edits)
+- Money stored as integer minor units; 10 currencies with correct decimals (e.g. JPY has none)
 
-**Create / Edit**
-- Real-time validation using the *same* rules as the API (`src/lib/validation.ts`)
-- Live summary panel: lifecycle preview (Live / Scheduled / Ended / Inactive), window length
-- Card-style condition picker, product stepper, optional end date
-- Edit page loads server-side and returns a real 404 for unknown IDs; delete from the danger zone
+**Campaigns (original assessment)**
+- KPI strip, filter tabs with counts, debounced search (press <kbd>/</kbd>), sortable columns, pagination
+- Inline status toggle with optimistic updates, bulk activate/deactivate/delete
+- Create/edit form with shared client+server validation and a live lifecycle preview
 
 **Platform**
-- `GET /api/health` uptime + database probe
-- Schema auto-created on first request (`CREATE TABLE IF NOT EXISTS`) and seeded with demo data when the table is new
-- Error boundary (`error.tsx`, `global-error.tsx`), custom `not-found.tsx`
-- SEO: metadata, OpenGraph/Twitter cards, generated OG image, `robots.txt`, `sitemap.xml`
-- Security headers and `no-store` caching for API routes
+- Unified admin shell: sidebar, top bar with quick order search, mobile drawer; separate storefront layout
+- Optional password protection: `src/proxy.ts` gates staff pages and APIs, and handlers re-check (defence in depth); HMAC-signed, HttpOnly session cookie
+- `GET /api/health` uptime + database probe (used by the Settings page)
+- Schema auto-created on first request and seeded with demo data exactly once (atomic claim, safe across serverless instances)
+- Toasts, confirm dialogs, modals, skeletons, `loading.tsx`, `error.tsx`, `not-found.tsx`; responsive from 375px to 1440px+
+- SEO: metadata, OpenGraph image, `robots.txt` (admin disallowed), `sitemap.xml`; security headers; `no-store` API caching
 
 ---
 
@@ -49,7 +64,7 @@ cp .env.example .env      # optional — defaults to file:dev.db
 npm run dev               # http://localhost:3000
 ```
 
-The SQLite file and table are created automatically on the first request. To reset to sample data:
+The SQLite file, tables and demo data (10 campaigns, 8 products, 46 orders) are created automatically on the first request. To reset to sample data:
 
 ```bash
 npm run db:seed           # DESTRUCTIVE: replaces all rows
@@ -66,7 +81,7 @@ npm run db:seed           # DESTRUCTIVE: replaces all rows
 | `npm run typecheck` | Generate route types + `tsc --noEmit` |
 | `npm run check` | Lint + typecheck + build |
 | `npm run db:setup` | Create table/indexes in the configured database |
-| `npm run db:seed` | Reset the configured database to 10 sample preorders |
+| `npm run db:seed` | Reset demo data (campaigns now; catalog + orders on next app start) |
 
 `db:*` scripts read `.env` automatically and respect `TURSO_DATABASE_URL` / `TURSO_AUTH_TOKEN`, so you can seed the production database from your machine.
 
@@ -91,6 +106,8 @@ Netlify detects Next.js and runs API routes and dynamic pages as serverless func
    | `TURSO_DATABASE_URL` | `libsql://preorder-manager-<org>.turso.io` |
    | `TURSO_AUTH_TOKEN` | token from `turso db tokens create` |
    | `NEXT_PUBLIC_SITE_URL` *(optional)* | `https://preordermanager.netlify.app` |
+   | `ADMIN_PASSWORD` *(recommended)* | password for the staff dashboard — without it the dashboard is open (demo mode) |
+   | `ADMIN_SESSION_SECRET` *(optional)* | separate HMAC secret for session cookies |
 
 3. **Build settings** (already in `netlify.toml`): build command `npm run build`, publish directory `.next`.
 4. Deploy, then open `https://preordermanager.netlify.app/api/health` — expect `"status":"ok"` and `"mode":"remote"`.
@@ -101,18 +118,34 @@ Netlify detects Next.js and runs API routes and dynamic pages as serverless func
 
 ## API reference
 
+**Staff APIs** (require the admin session when `ADMIN_PASSWORD` is set — otherwise `401`):
+
 | Method | Endpoint | Description | Success |
 |---|---|---|---|
-| GET | `/api/health` | Uptime + DB connectivity | 200 / 503 |
-| GET | `/api/preorders` | List (filter, search, sort, paginate) | 200 |
-| POST | `/api/preorders` | Create | 201 |
-| GET | `/api/preorders/stats` | KPI counts | 200 |
-| GET | `/api/preorders/:id` | Get one | 200 / 404 |
-| PUT | `/api/preorders/:id` | Replace all fields | 200 / 404 |
-| PATCH | `/api/preorders/:id` | Update `status` (boolean) | 200 / 404 |
-| DELETE | `/api/preorders/:id` | Delete | 200 / 404 |
+| GET | `/api/preorders` | Campaigns: list (filter, search, sort, paginate) | 200 |
+| POST | `/api/preorders` | Create campaign | 201 |
+| GET | `/api/preorders/stats` | Campaign KPI counts | 200 |
+| GET · PUT · PATCH · DELETE | `/api/preorders/:id` | Read / replace / toggle `status` / delete | 200 / 404 |
+| GET | `/api/orders` | Orders: `status`, `q`, `sort` (`created_at`\|`total_cents`\|`customer_name`), `order`, `page`, `pageSize`; returns per-status `counts` | 200 |
+| POST | `/api/orders` | Create (catalog `product_id` or `"custom"` + `item_name`/`unit_price`/`deposit`) | 201 / 409 / 422 |
+| GET | `/api/orders/export` | CSV of the current filter (formula-injection safe) | 200 |
+| GET · PATCH · DELETE | `/api/orders/:id` | Read / one of `{status}` `{payment_status}` `{contact}` / delete | 200 / 404 / 409 / 422 |
+| POST | `/api/orders/:id/notes` | Add an internal timeline note | 201 |
+| GET · POST | `/api/products` | List / create product | 200 / 201 / 409 / 422 |
+| GET · PUT · DELETE | `/api/products/:id` | Read / update / delete (archives if it has orders) | 200 / 404 / 409 |
+| GET · PUT | `/api/settings` | Store settings | 200 / 422 |
 
-Errors are JSON: `{ "error": string, "fieldErrors"?: { field: message } }` — `400` malformed JSON, `422` validation, `404` not found, `503` database not configured.
+**Public APIs:**
+
+| Method | Endpoint | Description | Success |
+|---|---|---|---|
+| GET | `/api/health` | Uptime + DB connectivity, record counts, auth mode | 200 / 503 |
+| GET | `/api/public/products` | Orderable catalog with availability | 200 |
+| POST | `/api/public/orders` | Customer checkout (server-side pricing, capacity guard, honeypot) | 201 / 409 / 422 |
+| POST | `/api/public/track` | `{reference, contact}` → public order view | 200 / 404 |
+| POST | `/api/auth/login` · `/api/auth/logout` | Staff session | 200 / 401 |
+
+Errors are JSON: `{ "error": string, "fieldErrors"?: { field: message } }` — `400` malformed JSON, `401` sign-in required, `404` not found, `409` conflict (sold out, invalid transition, duplicate SKU), `422` validation, `503` database not configured.
 
 ### `GET /api/preorders` query params
 
@@ -125,7 +158,7 @@ Errors are JSON: `{ "error": string, "fieldErrors"?: { field: message } }` — `
 | `page` | integer ≥ 1 (clamped to last page) | `1` |
 | `pageSize` | 1–100 | `10` |
 
-### Validation rules
+### Campaign validation rules
 - `name` — required, 2–120 chars (whitespace collapsed)
 - `products` — integer 1–10,000 (default 1)
 - `preorder_when` — `regardless-of-stock` \| `out-of-stock`
@@ -137,19 +170,16 @@ Errors are JSON: `{ "error": string, "fieldErrors"?: { field: message } }` — `
 
 ## Database schema
 
-```sql
-CREATE TABLE IF NOT EXISTS preorders (
-  id            INTEGER PRIMARY KEY AUTOINCREMENT,
-  name          TEXT NOT NULL,
-  products      INTEGER NOT NULL DEFAULT 1,
-  preorder_when TEXT NOT NULL DEFAULT 'regardless-of-stock',
-  starts_at     TEXT NOT NULL,          -- ISO-8601 UTC
-  ends_at       TEXT,                   -- ISO-8601 UTC, NULL = open-ended
-  status        INTEGER NOT NULL DEFAULT 1,
-  created_at    TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
-  updated_at    TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
-);
-```
+| Table | Purpose |
+|---|---|
+| `preorders` | Campaign windows (`name`, `products`, `preorder_when`, `starts_at`, `ends_at`, `status`) |
+| `products` | Catalog: `sku` (unique), `price_cents`, `deposit_cents` (NULL → store default %), `release_date`, `max_quantity`, `status`, `campaign_id` |
+| `orders` | `reference` (unique), customer contact, item snapshot (`item_name`, `sku`, `unit_price_cents`), `quantity`, `total_cents`, `deposit_cents`, `currency`, `status`, `payment_status`, `source`, `estimated_ship_date` |
+| `order_events` | Timeline: `created` · `status` · `payment` · `note` · `updated` |
+| `settings` | Key/value store settings |
+| `app_meta` | One-time markers (demo seeding) |
+
+All timestamps are ISO-8601 UTC strings; all money is integer minor units. Full DDL lives in `src/lib/db.ts` and `src/lib/seed.ts`.
 
 ---
 
@@ -158,26 +188,22 @@ CREATE TABLE IF NOT EXISTS preorders (
 ```
 src/
   app/
-    api/
-      health/route.ts          Health probe
-      preorders/route.ts       GET list · POST create
-      preorders/stats/route.ts KPI counts
-      preorders/[id]/route.ts  GET · PUT · PATCH · DELETE
-    preorders/
-      page.tsx                 Dashboard
-      create/                  Create page (+ loading skeleton)
-      [id]/page.tsx            Edit page (server-loaded, 404 aware)
-    error.tsx · global-error.tsx · not-found.tsx
-    layout.tsx                 Metadata, fonts, theme, toasts, header
+    (public)/                  Storefront layout: / · /order · /track
+    (admin)/                   Admin shell: /dashboard · /orders · /products · /preorders · /analytics · /settings
+    login/                     Staff sign-in (when ADMIN_PASSWORD is set)
+    api/                       Route handlers (see API reference)
+    error.tsx · global-error.tsx · not-found.tsx · layout.tsx
     opengraph-image.tsx · robots.ts · sitemap.ts
-  components/                  Dashboard, form, KPI strip, UI primitives
+  components/                  Admin shell, managers, forms, charts, UI primitives
   lib/
-    db.ts                      libSQL client (Turso / local), schema bootstrap
-    preorders.ts               Repository — parameterised queries
-    validation.ts              Shared client/server validation
-    api.ts                     Route helpers (errors, id parsing)
-    format.ts                  Date / number / lifecycle helpers
-    use-json.ts                Client fetch hook
+    db.ts · seed.ts            libSQL client, schema bootstrap, one-time demo seed
+    orders.ts · products.ts    Repositories — parameterised queries, capacity guards
+    preorders.ts               Campaign repository
+    settings.ts · auth.ts      Store settings, HMAC session auth
+    commerce-validation.ts     Shared client/server validation
+    money.ts · format.ts       Currency and date helpers
+    order-status.ts            Workflow graph and labels
+  proxy.ts                     Auth gate for staff routes
 netlify.toml                   Netlify build config
 setup-db.js · seed.js          CLI database scripts
 ```

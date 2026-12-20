@@ -4,7 +4,7 @@ import { PreordersDashboard } from "@/components/PreordersDashboard";
 import { DashboardSkeleton } from "@/components/Skeletons";
 
 export const metadata: Metadata = {
-  title: "Dashboard",
+  title: "Preorder campaigns",
   description: "Monitor live, scheduled and ended preorder campaigns with real-time KPIs, search and inline status control.",
   alternates: { canonical: "/preorders" },
 };

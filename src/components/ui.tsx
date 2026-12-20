@@ -167,3 +167,64 @@ export function ConfirmDialog({
     </div>
   );
 }
+
+/* ------------------------------------------------------------------- Modal */
+
+export function Modal({
+  open,
+  title,
+  description,
+  onClose,
+  busy,
+  children,
+  size = "md",
+}: {
+  open: boolean;
+  title: string;
+  description?: string;
+  onClose: () => void;
+  busy?: boolean;
+  children: React.ReactNode;
+  size?: "md" | "lg";
+}) {
+  const titleId = useId();
+  const panelRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    panelRef.current?.querySelector<HTMLElement>("input, select, textarea, button")?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !busy) onClose();
+    };
+    document.addEventListener("keydown", onKey);
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [open, busy, onClose]);
+
+  if (!open) return null;
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center p-0 sm:items-center sm:p-4">
+      <div className="absolute inset-0 animate-fade-in bg-slate-950/40 backdrop-blur-sm" onClick={() => !busy && onClose()} aria-hidden="true" />
+      <div
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        className={`glass relative max-h-[92dvh] w-full animate-scale-in overflow-y-auto rounded-b-none bg-white p-5 sm:rounded-b-2xl sm:p-6 dark:bg-slate-900 ${
+          size === "lg" ? "sm:max-w-2xl" : "sm:max-w-lg"
+        }`}
+      >
+        <h2 id={titleId} className="text-base font-semibold text-slate-900 dark:text-white">
+          {title}
+        </h2>
+        {description && <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{description}</p>}
+        <div className="mt-5">{children}</div>
+      </div>
+    </div>
+  );
+}

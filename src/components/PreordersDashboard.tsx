@@ -227,8 +227,8 @@ export function PreordersDashboard() {
       {/* Page header */}
       <div className="flex animate-fade-in flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-widest text-brand-600 dark:text-brand-400">Overview</p>
-          <h1 className="mt-1 text-2xl font-semibold tracking-tight sm:text-3xl">Preorders</h1>
+          <p className="text-xs font-semibold uppercase tracking-widest text-brand-600 dark:text-brand-400">Campaigns</p>
+          <h1 className="mt-1 text-2xl font-semibold tracking-tight sm:text-3xl">Preorder campaigns</h1>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
             Schedule campaigns, monitor what&apos;s live and control availability in one place.
           </p>

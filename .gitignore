@@ -30,3 +30,7 @@ next-env.d.ts
 
 # netlify
 .netlify/
+
+# stray database files created by the local tursodb CLI
+auth
+auth-wal

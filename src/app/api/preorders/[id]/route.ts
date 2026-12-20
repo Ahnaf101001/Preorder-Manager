@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { jsonError, parseId, readJson, withErrorHandling } from "@/lib/api";
+import { jsonError, parseId, readJson, withStaff } from "@/lib/api";
 import { deletePreorder, getPreorder, setPreorderStatus, updatePreorder } from "@/lib/preorders";
 import { validatePreorderInput } from "@/lib/validation";
 
@@ -9,7 +9,7 @@ type Ctx = { params: Promise<{ id: string }> };
 
 const NOT_FOUND = "Preorder not found.";
 
-export const GET = withErrorHandling(async (_request: NextRequest, { params }: Ctx) => {
+export const GET = withStaff(async (_request: NextRequest, { params }: Ctx) => {
   const id = parseId((await params).id);
   if (id === null) return jsonError(404, NOT_FOUND);
 
@@ -17,7 +17,7 @@ export const GET = withErrorHandling(async (_request: NextRequest, { params }: C
   return preorder ? NextResponse.json(preorder) : jsonError(404, NOT_FOUND);
 });
 
-export const PUT = withErrorHandling(async (request: NextRequest, { params }: Ctx) => {
+export const PUT = withStaff(async (request: NextRequest, { params }: Ctx) => {
   const id = parseId((await params).id);
   if (id === null) return jsonError(404, NOT_FOUND);
 
@@ -34,7 +34,7 @@ export const PUT = withErrorHandling(async (request: NextRequest, { params }: Ct
 });
 
 /** Partial update — currently only `status` is patchable. */
-export const PATCH = withErrorHandling(async (request: NextRequest, { params }: Ctx) => {
+export const PATCH = withStaff(async (request: NextRequest, { params }: Ctx) => {
   const id = parseId((await params).id);
   if (id === null) return jsonError(404, NOT_FOUND);
 
@@ -50,7 +50,7 @@ export const PATCH = withErrorHandling(async (request: NextRequest, { params }: 
   return updated ? NextResponse.json(updated) : jsonError(404, NOT_FOUND);
 });
 
-export const DELETE = withErrorHandling(async (_request: NextRequest, { params }: Ctx) => {
+export const DELETE = withStaff(async (_request: NextRequest, { params }: Ctx) => {
   const id = parseId((await params).id);
   if (id === null) return jsonError(404, NOT_FOUND);
 

@@ -147,7 +147,7 @@ export function PreorderForm({ initial }: { initial?: Preorder }) {
             href="/preorders"
             className="inline-flex items-center gap-1 text-sm text-slate-500 transition-colors hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
           >
-            <ChevronLeftIcon size={15} /> Back to preorders
+            <ChevronLeftIcon size={15} /> Back to campaigns
           </Link>
           <h1 className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">
             {isEdit ? "Edit preorder" : "Create preorder"}

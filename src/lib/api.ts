@@ -1,10 +1,13 @@
 import "server-only";
-import { NextResponse } from "next/server";
+import { NextResponse, type NextRequest } from "next/server";
+import { SESSION_COOKIE, isAuthorized } from "@/lib/auth";
 import { DatabaseConfigError } from "@/lib/db";
+import { OrderError } from "@/lib/orders";
+import { CatalogError } from "@/lib/products";
 import type { ApiError } from "@/types";
 
-export function jsonError(status: number, error: string, extra?: Omit<ApiError, "error">) {
-  return NextResponse.json<ApiError>({ error, ...extra }, { status });
+export function jsonError(status: number, error: string, extra?: Omit<ApiError, "error"> | { fieldErrors?: Record<string, string> }) {
+  return NextResponse.json({ error, ...extra }, { status });
 }
 
 /** Parses a route `[id]` segment; returns null for anything that is not a
@@ -32,6 +35,9 @@ export function withErrorHandling<A extends unknown[]>(
     try {
       return await handler(...args);
     } catch (err) {
+      if (err instanceof OrderError || err instanceof CatalogError) {
+        return jsonError(err.status, err.message, err instanceof OrderError && err.fieldErrors ? { fieldErrors: err.fieldErrors } : undefined);
+      }
       if (err instanceof DatabaseConfigError) {
         return jsonError(503, err.message);
       }
@@ -39,4 +45,23 @@ export function withErrorHandling<A extends unknown[]>(
       return jsonError(500, "Something went wrong on our side. Please try again.");
     }
   };
+}
+
+/** Staff-only handler: error handling plus an auth check that does not rely on
+ *  the Proxy alone (defence in depth). */
+export function withStaff<C extends unknown[]>(
+  handler: (request: NextRequest, ...rest: C) => Promise<Response>,
+): (request: NextRequest, ...rest: C) => Promise<Response> {
+  return withErrorHandling(async (request: NextRequest, ...rest: C) => {
+    if (!(await isAuthorized(request.cookies.get(SESSION_COOKIE)?.value))) {
+      return jsonError(401, "Sign in as staff to use this endpoint.");
+    }
+    return handler(request, ...rest);
+  });
+}
+
+export function clampInt(value: string | null, fallback: number, min: number, max: number): number {
+  const n = Number.parseInt(value ?? "", 10);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(max, Math.max(min, n));
 }
