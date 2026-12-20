@@ -67,6 +67,7 @@ const SCHEMA = [
   `CREATE INDEX IF NOT EXISTS idx_preorders_status ON preorders (status)`,
   `CREATE INDEX IF NOT EXISTS idx_preorders_created_at ON preorders (created_at)`,
   `CREATE INDEX IF NOT EXISTS idx_preorders_starts_at ON preorders (starts_at)`,
+  `CREATE TABLE IF NOT EXISTS app_meta (key TEXT PRIMARY KEY, value TEXT)`,
 ];
 
 /** Normalises legacy "YYYY-MM-DD HH:MM:SS" (UTC) values to ISO-8601 so that
@@ -121,16 +122,20 @@ async function createDbClient(): Promise<{ client: Client; mode: DatabaseMode }>
 }
 
 async function initSchema(client: Client): Promise<void> {
-  const existing = await client.execute(
-    "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'preorders'",
-  );
-  const isNew = existing.rows.length === 0;
+  await client.batch([...SCHEMA, ...LEGACY_DATE_MIGRATIONS], "write");
 
-  await client.batch(SCHEMA, "write");
-  if (!isNew) {
-    await client.batch(LEGACY_DATE_MIGRATIONS, "write");
-    return;
-  }
+  // Seed demo data at most once per database. Several serverless instances
+  // can cold-start at the same moment, so the claim must be atomic: the
+  // marker row's PRIMARY KEY guarantees exactly one INSERT succeeds. The seed
+  // only runs into an empty table, so existing data (or a user who deleted
+  // every row) is never touched.
+  const claim = await client.execute(
+    "INSERT OR IGNORE INTO app_meta (key, value) VALUES ('demo_seeded', strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))",
+  );
+  if (claim.rowsAffected !== 1) return;
+
+  const count = await client.execute("SELECT COUNT(*) AS n FROM preorders");
+  if (Number(count.rows[0]?.n ?? 0) > 0) return;
 
   await client.batch(
     sampleRows().map((args) => ({
