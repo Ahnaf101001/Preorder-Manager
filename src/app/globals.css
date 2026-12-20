@@ -1,66 +1,143 @@
 @import "tailwindcss";
 
-:root {
-  --background: #f3f4f6;
-  --foreground: #111827;
+/* Theme is set on <html data-theme="…"> by an inline script before paint. */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+@theme {
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: var(--font-mono-face), ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --color-brand-50: #eef2ff;
+  --color-brand-100: #e0e7ff;
+  --color-brand-200: #c7d2fe;
+  --color-brand-300: #a5b4fc;
+  --color-brand-400: #818cf8;
+  --color-brand-500: #6366f1;
+  --color-brand-600: #4f46e5;
+  --color-brand-700: #4338ca;
+
+  --animate-fade-in: fade-in 0.25s ease-out both;
+  --animate-slide-up: slide-up 0.3s cubic-bezier(0.16, 1, 0.3, 1) both;
+  --animate-scale-in: scale-in 0.18s cubic-bezier(0.16, 1, 0.3, 1) both;
+  --animate-shimmer: shimmer 1.6s ease-in-out infinite;
 }
 
-* {
-  box-sizing: border-box;
+@keyframes fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes slide-up {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes scale-in {
+  from { opacity: 0; transform: scale(0.96); }
+  to { opacity: 1; transform: scale(1); }
+}
+@keyframes shimmer {
+  0% { background-position: -400px 0; }
+  100% { background-position: 400px 0; }
+}
+
+:root {
+  color-scheme: light;
+  --bg: #f6f7fb;
+  --fg: #0f172a;
+}
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #07090f;
+  --fg: #e5e7eb;
+}
+
+html {
+  background: var(--bg);
+  color: var(--fg);
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  min-height: 100dvh;
+  background:
+    radial-gradient(1200px 600px at 10% -10%, rgb(99 102 241 / 0.12), transparent 60%),
+    radial-gradient(900px 500px at 100% 0%, rgb(14 165 233 / 0.10), transparent 60%),
+    var(--bg);
+  background-attachment: fixed;
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
 }
 
-.toggle-switch {
-  position: relative;
-  display: inline-block;
-  width: 44px;
-  height: 24px;
+@layer components {
+  .glass {
+    @apply rounded-2xl border border-slate-200/70 bg-white/75 shadow-[0_1px_2px_rgb(15_23_42/0.04),0_8px_24px_-12px_rgb(15_23_42/0.12)] backdrop-blur-xl;
+    @apply dark:border-white/8 dark:bg-slate-900/55 dark:shadow-[0_1px_0_rgb(255_255_255/0.04)_inset,0_8px_32px_-12px_rgb(0_0_0/0.6)];
+  }
+
+  .btn {
+    @apply inline-flex h-9 select-none items-center justify-center gap-2 whitespace-nowrap rounded-xl px-3.5 text-sm font-medium transition-all duration-150;
+    @apply focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/60 focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-offset-slate-950;
+    @apply active:scale-[0.98] disabled:pointer-events-none disabled:opacity-55;
+  }
+  .btn-primary {
+    @apply bg-slate-900 text-white shadow-sm hover:bg-slate-800;
+    @apply dark:bg-white dark:text-slate-900 dark:hover:bg-slate-200;
+  }
+  .btn-brand {
+    @apply bg-gradient-to-b from-brand-500 to-brand-600 text-white shadow-[0_1px_0_rgb(255_255_255/0.2)_inset,0_4px_12px_-4px_rgb(79_70_229/0.6)] hover:from-brand-400 hover:to-brand-600;
+  }
+  .btn-secondary {
+    @apply border border-slate-200 bg-white text-slate-700 shadow-sm hover:bg-slate-50 hover:text-slate-900;
+    @apply dark:border-white/10 dark:bg-white/5 dark:text-slate-200 dark:hover:bg-white/10 dark:hover:text-white;
+  }
+  .btn-ghost {
+    @apply text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-white;
+  }
+  .btn-danger {
+    @apply bg-rose-600 text-white shadow-sm hover:bg-rose-500;
+  }
+  .btn-icon {
+    @apply h-8 w-8 px-0;
+  }
+
+  .input {
+    @apply h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-900 shadow-sm outline-none transition placeholder:text-slate-400;
+    @apply focus:border-brand-400 focus:ring-4 focus:ring-brand-500/15;
+    @apply dark:border-white/10 dark:bg-slate-950/60 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-brand-400;
+  }
+  .input[aria-invalid="true"] {
+    @apply border-rose-400 focus:border-rose-400 focus:ring-rose-500/15 dark:border-rose-500/70;
+  }
+
+  .label {
+    @apply text-sm font-medium text-slate-800 dark:text-slate-200;
+  }
+  .hint {
+    @apply text-xs text-slate-500 dark:text-slate-400;
+  }
+  .field-error {
+    @apply flex items-center gap-1 text-xs font-medium text-rose-600 dark:text-rose-400;
+  }
+
+  .skeleton {
+    @apply rounded-md bg-slate-200/70 dark:bg-white/6;
+    background-image: linear-gradient(90deg, transparent 0, rgb(255 255 255 / 0.5) 50%, transparent 100%);
+    background-size: 400px 100%;
+    background-repeat: no-repeat;
+    animation: var(--animate-shimmer);
+  }
+  [data-theme="dark"] .skeleton {
+    background-image: linear-gradient(90deg, transparent 0, rgb(255 255 255 / 0.05) 50%, transparent 100%);
+  }
+
+  .checkbox {
+    @apply h-4 w-4 cursor-pointer rounded border-slate-300 accent-brand-600 dark:border-white/20;
+  }
 }
 
-.toggle-switch input {
-  opacity: 0;
-  width: 0;
-  height: 0;
-}
-
-.toggle-slider {
-  position: absolute;
-  cursor: pointer;
-  top: 0; left: 0; right: 0; bottom: 0;
-  background-color: #d1d5db;
-  transition: 0.2s;
-  border-radius: 24px;
-}
-
-.toggle-slider:before {
-  position: absolute;
-  content: "";
-  height: 18px;
-  width: 18px;
-  left: 3px;
-  bottom: 3px;
-  background-color: white;
-  transition: 0.2s;
-  border-radius: 50%;
-}
-
-input:checked + .toggle-slider {
-  background-color: #111827;
-}
-
-input:checked + .toggle-slider:before {
-  transform: translateX(20px);
-}
-
-@keyframes spin {
-  to { transform: rotate(360deg); }
-}
-.spinner {
-  animation: spin 0.6s linear infinite;
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

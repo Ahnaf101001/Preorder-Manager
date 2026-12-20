@@ -12,7 +12,10 @@ out/
 .env*.local
 
 # database (keep dev.db out of git — users run db:seed)
-dev.db
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
 
 # misc
 .DS_Store
@@ -24,3 +27,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# netlify
+.netlify/

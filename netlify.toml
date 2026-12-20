@@ -1,0 +1,19 @@
+# Netlify configuration for Preorder Manager (Next.js 16, App Router).
+# Netlify auto-detects Next.js and applies its OpenNext-based Next.js Runtime,
+# which turns API routes / SSR pages into serverless functions — no separate
+# backend (e.g. Render) is required.
+
+[build]
+  command = "npm run build"
+  publish = ".next"
+
+[build.environment]
+  NODE_VERSION = "22"
+  NEXT_TELEMETRY_DISABLED = "1"
+
+# Required environment variables (set in Netlify → Site configuration →
+# Environment variables, NOT in this file):
+#   TURSO_DATABASE_URL   libsql://<db>-<org>.turso.io
+#   TURSO_AUTH_TOKEN     <token from `turso db tokens create <db>`>
+# Optional:
+#   NEXT_PUBLIC_SITE_URL https://preordermanager.netlify.app

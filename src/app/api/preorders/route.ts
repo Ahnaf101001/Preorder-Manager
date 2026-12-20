@@ -1,66 +1,46 @@
-import { NextRequest, NextResponse } from "next/server";
-import db from "@/lib/db";
+import { NextResponse, type NextRequest } from "next/server";
+import { jsonError, readJson, withErrorHandling } from "@/lib/api";
+import { FILTERS, SORT_FIELDS, createPreorder, listPreorders } from "@/lib/preorders";
+import { validatePreorderInput } from "@/lib/validation";
+import type { FilterTab, SortField } from "@/types";
 
-export async function GET(request: NextRequest) {
-  const { searchParams } = new URL(request.url);
-  const filter = searchParams.get("filter") || "all";
-  const sortField = searchParams.get("sortField") || "created_at";
-  const sortOrder = searchParams.get("sortOrder") || "desc";
-  const page = parseInt(searchParams.get("page") || "1");
-  const pageSize = parseInt(searchParams.get("pageSize") || "10");
+export const dynamic = "force-dynamic";
 
-  const allowedSortFields = ["name", "created_at", "starts_at", "ends_at"];
-  const allowedSortOrders = ["asc", "desc"];
-  const safeSort = allowedSortFields.includes(sortField) ? sortField : "created_at";
-  const safeOrder = allowedSortOrders.includes(sortOrder) ? sortOrder : "desc";
-
-  let whereClause = "";
-  if (filter === "active") whereClause = "WHERE status = 1";
-  else if (filter === "inactive") whereClause = "WHERE status = 0";
-
-  const offset = (page - 1) * pageSize;
-
-  const countResult = await db.execute(`SELECT COUNT(*) as total FROM preorders ${whereClause}`);
-  const total = Number((countResult.rows[0] as unknown as { total: number }).total);
-
-  const result = await db.execute(
-    `SELECT * FROM preorders ${whereClause} ORDER BY ${safeSort} ${safeOrder.toUpperCase()} LIMIT ${pageSize} OFFSET ${offset}`
-  );
-
-  return NextResponse.json({
-    data: result.rows,
-    total,
-    page,
-    pageSize,
-    totalPages: Math.ceil(total / pageSize),
-  });
+function clampInt(value: string | null, fallback: number, min: number, max: number): number {
+  const n = Number.parseInt(value ?? "", 10);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(max, Math.max(min, n));
 }
 
-export async function POST(request: NextRequest) {
-  const body = await request.json();
-  const { name, products, preorder_when, starts_at, ends_at, status } = body;
+export const GET = withErrorHandling(async (request: NextRequest) => {
+  const sp = request.nextUrl.searchParams;
+  const filter = sp.get("filter") as FilterTab;
+  const sortField = sp.get("sortField") as SortField;
 
-  if (!name || !starts_at) {
-    return NextResponse.json({ error: "Name and starts_at are required" }, { status: 400 });
+  const result = await listPreorders({
+    filter: FILTERS.includes(filter) ? filter : "all",
+    sortField: SORT_FIELDS.includes(sortField) ? sortField : "created_at",
+    sortOrder: sp.get("sortOrder") === "asc" ? "asc" : "desc",
+    page: clampInt(sp.get("page"), 1, 1, 100_000),
+    pageSize: clampInt(sp.get("pageSize"), 10, 1, 100),
+    q: (sp.get("q") ?? "").slice(0, 120),
+  });
+
+  return NextResponse.json(result);
+});
+
+export const POST = withErrorHandling(async (request: NextRequest) => {
+  const parsed = await readJson(request);
+  if (!parsed.ok) return jsonError(400, "Request body must be valid JSON.");
+
+  const validation = validatePreorderInput(parsed.body);
+  if (!validation.ok) {
+    return jsonError(422, "Please fix the highlighted fields.", { fieldErrors: validation.errors });
   }
 
-  const result = await db.execute({
-    sql: `INSERT INTO preorders (name, products, preorder_when, starts_at, ends_at, status, updated_at)
-          VALUES (?, ?, ?, ?, ?, ?, datetime('now'))`,
-    args: [
-      name,
-      products ?? 1,
-      preorder_when ?? "regardless-of-stock",
-      starts_at,
-      ends_at || null,
-      status !== undefined ? (status ? 1 : 0) : 1,
-    ],
+  const created = await createPreorder(validation.data);
+  return NextResponse.json(created, {
+    status: 201,
+    headers: { Location: `/api/preorders/${created.id}` },
   });
-
-  const newPreorder = await db.execute({
-    sql: "SELECT * FROM preorders WHERE id = ?",
-    args: [result.lastInsertRowid!],
-  });
-
-  return NextResponse.json(newPreorder.rows[0], { status: 201 });
-}
+});

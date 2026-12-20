@@ -1,106 +1,59 @@
-import { NextRequest, NextResponse } from "next/server";
-import db from "@/lib/db";
+import { NextResponse, type NextRequest } from "next/server";
+import { jsonError, parseId, readJson, withErrorHandling } from "@/lib/api";
+import { deletePreorder, getPreorder, setPreorderStatus, updatePreorder } from "@/lib/preorders";
+import { validatePreorderInput } from "@/lib/validation";
 
-export async function GET(
-  _request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
-  const { id } = await params;
-  const result = await db.execute({
-    sql: "SELECT * FROM preorders WHERE id = ?",
-    args: [id],
-  });
+export const dynamic = "force-dynamic";
 
-  if (result.rows.length === 0) {
-    return NextResponse.json({ error: "Preorder not found" }, { status: 404 });
+type Ctx = { params: Promise<{ id: string }> };
+
+const NOT_FOUND = "Preorder not found.";
+
+export const GET = withErrorHandling(async (_request: NextRequest, { params }: Ctx) => {
+  const id = parseId((await params).id);
+  if (id === null) return jsonError(404, NOT_FOUND);
+
+  const preorder = await getPreorder(id);
+  return preorder ? NextResponse.json(preorder) : jsonError(404, NOT_FOUND);
+});
+
+export const PUT = withErrorHandling(async (request: NextRequest, { params }: Ctx) => {
+  const id = parseId((await params).id);
+  if (id === null) return jsonError(404, NOT_FOUND);
+
+  const parsed = await readJson(request);
+  if (!parsed.ok) return jsonError(400, "Request body must be valid JSON.");
+
+  const validation = validatePreorderInput(parsed.body);
+  if (!validation.ok) {
+    return jsonError(422, "Please fix the highlighted fields.", { fieldErrors: validation.errors });
   }
 
-  return NextResponse.json(result.rows[0]);
-}
+  const updated = await updatePreorder(id, validation.data);
+  return updated ? NextResponse.json(updated) : jsonError(404, NOT_FOUND);
+});
 
-export async function PUT(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
-  const { id } = await params;
-  const body = await request.json();
-  const { name, products, preorder_when, starts_at, ends_at, status } = body;
+/** Partial update — currently only `status` is patchable. */
+export const PATCH = withErrorHandling(async (request: NextRequest, { params }: Ctx) => {
+  const id = parseId((await params).id);
+  if (id === null) return jsonError(404, NOT_FOUND);
 
-  if (!name || !starts_at) {
-    return NextResponse.json({ error: "Name and starts_at are required" }, { status: 400 });
+  const parsed = await readJson(request);
+  if (!parsed.ok) return jsonError(400, "Request body must be valid JSON.");
+
+  const body = parsed.body as { status?: unknown } | null;
+  if (!body || typeof body.status !== "boolean") {
+    return jsonError(422, "`status` must be a boolean.", { fieldErrors: { status: "Must be true or false." } });
   }
 
-  await db.execute({
-    sql: `UPDATE preorders SET name=?, products=?, preorder_when=?, starts_at=?, ends_at=?, status=?, updated_at=datetime('now')
-          WHERE id=?`,
-    args: [
-      name,
-      products ?? 1,
-      preorder_when ?? "regardless-of-stock",
-      starts_at,
-      ends_at || null,
-      status ? 1 : 0,
-      id,
-    ],
-  });
+  const updated = await setPreorderStatus(id, body.status);
+  return updated ? NextResponse.json(updated) : jsonError(404, NOT_FOUND);
+});
 
-  const updated = await db.execute({
-    sql: "SELECT * FROM preorders WHERE id = ?",
-    args: [id],
-  });
+export const DELETE = withErrorHandling(async (_request: NextRequest, { params }: Ctx) => {
+  const id = parseId((await params).id);
+  if (id === null) return jsonError(404, NOT_FOUND);
 
-  if (updated.rows.length === 0) {
-    return NextResponse.json({ error: "Preorder not found" }, { status: 404 });
-  }
-
-  return NextResponse.json(updated.rows[0]);
-}
-
-export async function PATCH(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
-  const { id } = await params;
-  const body = await request.json();
-
-  if (typeof body.status === "boolean") {
-    await db.execute({
-      sql: "UPDATE preorders SET status=?, updated_at=datetime('now') WHERE id=?",
-      args: [body.status ? 1 : 0, id],
-    });
-  }
-
-  const updated = await db.execute({
-    sql: "SELECT * FROM preorders WHERE id = ?",
-    args: [id],
-  });
-
-  if (updated.rows.length === 0) {
-    return NextResponse.json({ error: "Preorder not found" }, { status: 404 });
-  }
-
-  return NextResponse.json(updated.rows[0]);
-}
-
-export async function DELETE(
-  _request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
-  const { id } = await params;
-
-  const existing = await db.execute({
-    sql: "SELECT id FROM preorders WHERE id = ?",
-    args: [id],
-  });
-
-  if (existing.rows.length === 0) {
-    return NextResponse.json({ error: "Preorder not found" }, { status: 404 });
-  }
-
-  await db.execute({
-    sql: "DELETE FROM preorders WHERE id = ?",
-    args: [id],
-  });
-
-  return NextResponse.json({ success: true });
-}
+  const deleted = await deletePreorder(id);
+  return deleted ? NextResponse.json({ success: true, id }) : jsonError(404, NOT_FOUND);
+});
