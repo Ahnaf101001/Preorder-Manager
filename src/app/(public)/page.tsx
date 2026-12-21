@@ -10,6 +10,7 @@ import {
   TagIcon,
   TruckIcon,
 } from "@/components/icons";
+import { AvailabilityBadge } from "@/components/commerce-ui";
 import { formatDate, formatNumber } from "@/lib/format";
 import { formatMoney } from "@/lib/money";
 import { getOrderStats } from "@/lib/orders";
@@ -134,13 +135,7 @@ export default async function LandingPage() {
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400">{p.sku}</span>
-                  {p.availability === "available" ? (
-                    <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">
-                      {p.remaining === null ? "Open" : `${p.remaining} left`}
-                    </span>
-                  ) : (
-                    <span className="rounded-full bg-sky-50 px-2 py-0.5 text-xs font-medium text-sky-700 dark:bg-sky-500/10 dark:text-sky-300">Coming soon</span>
-                  )}
+                  <AvailabilityBadge product={p} />
                 </div>
                 <h3 className="mt-3 font-semibold">{p.name}</h3>
                 <p className="mt-1 line-clamp-2 flex-1 text-sm text-slate-500 dark:text-slate-400">{p.description}</p>

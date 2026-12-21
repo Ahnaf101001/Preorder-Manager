@@ -82,3 +82,34 @@ export function FormSkeleton() {
     </div>
   );
 }
+
+export function CardGridSkeleton({ cards = 6, label = "Loading" }: { cards?: number; label?: string }) {
+  return (
+    <div className="space-y-6" aria-busy="true" aria-label={label}>
+      <div className="space-y-2">
+        <div className="skeleton h-3 w-20" />
+        <div className="skeleton h-8 w-48" />
+        <div className="skeleton h-4 w-80 max-w-full" />
+      </div>
+      <div className="flex gap-2">
+        {Array.from({ length: 3 }, (_, i) => (
+          <div key={i} className="skeleton h-8 w-20 rounded-lg" />
+        ))}
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        {Array.from({ length: cards }, (_, i) => (
+          <div key={i} className="glass space-y-4 p-5">
+            <div className="flex justify-between">
+              <div className="skeleton h-3 w-20" />
+              <div className="skeleton h-5 w-16 rounded-full" />
+            </div>
+            <div className="skeleton h-5 w-3/4" />
+            <div className="skeleton h-3 w-full" />
+            <div className="skeleton h-2 w-full rounded-full" />
+            <div className="skeleton h-6 w-24" />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}

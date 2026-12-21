@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
+import { AvailabilityBadge } from "@/components/commerce-ui";
 import { Field, fieldProps } from "@/components/Field";
 import { CheckIcon, CopyIcon, InboxIcon, TruckIcon } from "@/components/icons";
 import { useStore } from "@/components/StoreProvider";
@@ -29,12 +30,6 @@ interface Confirmation {
 const EMPTY = { customer_name: "", email: "", phone: "", shipping_address: "", customer_note: "", website: "" };
 type FormKey = keyof typeof EMPTY;
 
-const AVAILABILITY: Record<PublicProduct["availability"], { label: string; cls: string }> = {
-  available: { label: "Available", cls: "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300" },
-  coming_soon: { label: "Coming soon", cls: "bg-sky-50 text-sky-700 dark:bg-sky-500/10 dark:text-sky-300" },
-  sold_out: { label: "Sold out", cls: "bg-rose-50 text-rose-700 dark:bg-rose-500/10 dark:text-rose-300" },
-  closed: { label: "Closed", cls: "bg-slate-100 text-slate-600 dark:bg-white/5 dark:text-slate-400" },
-};
 
 export function OrderPortal({ products, initialProductId }: { products: PublicProduct[]; initialProductId: number | null }) {
   const { money, supportEmail } = useStore();
@@ -120,7 +115,6 @@ export function OrderPortal({ products, initialProductId }: { products: PublicPr
           <div role="radiogroup" aria-labelledby="step-product" className="mt-4 grid gap-3 sm:grid-cols-2">
             {products.map((p) => {
               const selected = p.id === productId;
-              const a = AVAILABILITY[p.availability];
               return (
                 <button
                   key={p.id}
@@ -139,9 +133,7 @@ export function OrderPortal({ products, initialProductId }: { products: PublicPr
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${a.cls}`}>
-                      {p.availability === "available" && p.remaining !== null ? `${p.remaining} left` : a.label}
-                    </span>
+                    <AvailabilityBadge product={p} />
                     {selected && (
                       <span className="flex h-5 w-5 items-center justify-center rounded-full bg-brand-600 text-white">
                         <CheckIcon size={12} strokeWidth={3} />
@@ -261,6 +253,7 @@ export function OrderPortal({ products, initialProductId }: { products: PublicPr
               <Row label="Due now (deposit)" value={money(totals.deposit)} strong />
               <Row label="Balance on release" value={money(totals.balance)} />
             </dl>
+            {totals.total > 0 && <PaymentSplit deposit={totals.deposit} total={totals.total} />}
             <div className="mt-5 flex items-start gap-3 rounded-xl bg-slate-100/80 p-3 text-sm dark:bg-white/5">
               <TruckIcon size={17} className="mt-0.5 shrink-0 text-slate-500" />
               <p className="text-slate-600 dark:text-slate-300">
@@ -302,6 +295,31 @@ function Row({ label, value, strong }: { label: string; value: string; strong?: 
       <dt className="text-slate-500 dark:text-slate-400">{label}</dt>
       <dd className={`tabular-nums ${strong ? "text-base font-semibold" : "font-medium"}`}>{value}</dd>
     </div>
+  );
+}
+
+/** Two-part bar: what the customer pays today vs. on release. Labelled in
+ *  text, so the split never relies on colour alone. */
+function PaymentSplit({ deposit, total }: { deposit: number; total: number }) {
+  const depositPct = Math.round((deposit / total) * 100);
+  const balancePct = 100 - depositPct;
+  return (
+    <figure className="mt-4" aria-label={`Payment split: ${depositPct}% deposit now, ${balancePct}% on release`}>
+      <div className="flex h-2.5 gap-0.5 overflow-hidden rounded-full" aria-hidden="true">
+        {depositPct > 0 && <div className="rounded-l-full bg-brand-500 transition-[width] duration-500 ease-out last:rounded-r-full" style={{ width: `${depositPct}%` }} />}
+        {balancePct > 0 && <div className="rounded-r-full bg-slate-300 transition-[width] duration-500 ease-out first:rounded-l-full dark:bg-white/20" style={{ width: `${balancePct}%` }} />}
+      </div>
+      <figcaption className="mt-2 flex justify-between gap-3 text-xs text-slate-500 dark:text-slate-400">
+        <span className="inline-flex items-center gap-1.5">
+          <span aria-hidden="true" className="h-2 w-2 rounded-full bg-brand-500" />
+          {depositPct}% today
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span aria-hidden="true" className="h-2 w-2 rounded-full bg-slate-300 dark:bg-white/20" />
+          {balancePct}% on release
+        </span>
+      </figcaption>
+    </figure>
   );
 }
 

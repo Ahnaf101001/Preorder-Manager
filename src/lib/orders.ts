@@ -86,8 +86,8 @@ function searchClause(q: string): { sql: string; args: InValue[] } {
   const term = q.trim();
   if (!term) return { sql: "", args: [] };
   const like = `%${term.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
-  const parts = ["reference LIKE ? ESCAPE '\\'", "customer_name LIKE ? ESCAPE '\\'", "email LIKE ? ESCAPE '\\'", "item_name LIKE ? ESCAPE '\\'"];
-  const args: InValue[] = [like, like, like, like];
+  const parts = ["reference", "customer_name", "email", "item_name", "sku"].map((c) => `${c} LIKE ? ESCAPE '\\'`);
+  const args: InValue[] = parts.map(() => like);
   const digits = normalizePhoneDigits(term);
   if (digits.length >= 3) {
     parts.push("phone_digits LIKE ?");

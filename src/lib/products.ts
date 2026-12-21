@@ -76,6 +76,12 @@ export async function getProduct(id: number, depositPercent: number): Promise<Pr
   return rows.rows[0] ? toProduct(rows.rows[0], depositPercent) : null;
 }
 
+/** Low stock: a capped product with at most 20% (min. 3 units) left. */
+export function isLowStock(p: Pick<Product, "max_quantity" | "remaining">): boolean {
+  if (p.max_quantity === null || p.remaining === null || p.remaining === 0) return false;
+  return p.remaining <= Math.max(3, Math.ceil(p.max_quantity * 0.2));
+}
+
 export function toPublicProduct(p: Product): PublicProduct {
   const availability: PublicProduct["availability"] =
     p.status !== 1 || p.campaign_state === "ended" || p.campaign_state === "inactive"
@@ -94,6 +100,7 @@ export function toPublicProduct(p: Product): PublicProduct {
     deposit_cents: p.effective_deposit_cents,
     release_date: p.release_date,
     remaining: p.remaining,
+    low_stock: isLowStock(p),
     orderable: p.orderable,
     availability,
     campaign_name: p.campaign_name,
@@ -136,12 +143,17 @@ export async function updateProduct(id: number, input: ProductInput, depositPerc
   }
   const db = await getDb();
   try {
-    await db.execute({
+    // The capacity check is repeated inside the UPDATE so an order placed
+    // between the read above and this write can't leave the product oversold.
+    const r = await db.execute({
       sql: `UPDATE products SET sku = ?, name = ?, description = ?, price_cents = ?, deposit_cents = ?, release_date = ?,
               max_quantity = ?, status = ?, campaign_id = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-            WHERE id = ?`,
-      args: [input.sku, input.name, input.description, input.price_cents, input.deposit_cents, input.release_date, input.max_quantity, input.status ? 1 : 0, input.campaign_id, id],
+            WHERE id = ? AND (?11 IS NULL OR ?11 >= ${RESERVED_SQL.replaceAll("p.id", "products.id")})`,
+      args: [input.sku, input.name, input.description, input.price_cents, input.deposit_cents, input.release_date, input.max_quantity, input.status ? 1 : 0, input.campaign_id, id, input.max_quantity],
     });
+    if (r.rowsAffected !== 1) {
+      throw new CatalogError("Capacity can't be lower than the units already reserved — new orders just came in. Refresh and try again.", 409);
+    }
   } catch (err) {
     if (isUniqueViolation(err)) throw new CatalogError(`SKU “${input.sku}” is already in use.`, 409);
     throw err;

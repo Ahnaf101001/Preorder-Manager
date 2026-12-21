@@ -1,7 +1,7 @@
 /* Server-safe presentational pieces shared by admin and storefront pages. */
 import Link from "next/link";
 import { PAYMENT_LABEL, STATUS_LABEL } from "@/lib/order-status";
-import type { OrderStatus, PaymentStatus } from "@/types/commerce";
+import type { OrderStatus, PaymentStatus, PublicProduct } from "@/types/commerce";
 
 export function PageHeader({
   eyebrow,
@@ -170,3 +170,28 @@ export const STATUS_FILL: Record<OrderStatus, string> = {
   fulfilled: "bg-emerald-500",
   cancelled: "bg-slate-400 dark:bg-slate-500",
 };
+
+/** Storefront availability pill: Live / Only N left / Coming soon / Sold out / Closed.
+ *  Every state pairs its colour with a text label (never colour alone). */
+export function AvailabilityBadge({ product, className = "" }: { product: Pick<PublicProduct, "availability" | "remaining" | "low_stock">; className?: string }) {
+  const { availability, remaining, low_stock } = product;
+  const [label, tone, pulse] =
+    availability === "available"
+      ? low_stock
+        ? [`Only ${remaining} left`, "bg-amber-50 text-amber-800 ring-amber-600/20 dark:bg-amber-500/10 dark:text-amber-300 dark:ring-amber-400/20", true]
+        : [remaining === null ? "Live" : `Live · ${remaining} left`, "bg-emerald-50 text-emerald-700 ring-emerald-600/20 dark:bg-emerald-500/10 dark:text-emerald-300 dark:ring-emerald-400/20", true]
+      : availability === "coming_soon"
+        ? ["Coming soon", "bg-sky-50 text-sky-700 ring-sky-600/20 dark:bg-sky-500/10 dark:text-sky-300 dark:ring-sky-400/20", false]
+        : availability === "sold_out"
+          ? ["Sold out", "bg-rose-50 text-rose-700 ring-rose-600/20 dark:bg-rose-500/10 dark:text-rose-300 dark:ring-rose-400/20", false]
+          : ["Closed", "bg-slate-100 text-slate-600 ring-slate-500/15 dark:bg-white/5 dark:text-slate-400 dark:ring-white/10", false];
+  return (
+    <span className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-medium ring-1 ring-inset ${tone} ${className}`}>
+      <span aria-hidden="true" className="relative flex h-1.5 w-1.5">
+        {pulse && <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-current opacity-50 motion-reduce:hidden" />}
+        <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-current" />
+      </span>
+      {label}
+    </span>
+  );
+}

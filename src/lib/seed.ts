@@ -133,35 +133,48 @@ function pickPayment(status: OrderStatus, r: number): PaymentStatus {
 
 const FLOW: OrderStatus[] = ["pending", "confirmed", "processing", "fulfilled"];
 
-export async function seedCommerce(client: Client): Promise<void> {
-  const claim = await client.execute(
-    `INSERT OR IGNORE INTO app_meta (key, value) VALUES ('demo_commerce_seeded', ${NOW_SQL})`,
-  );
-  if (claim.rowsAffected !== 1) return;
+/** Only statements guarded by this clause run, and only when this instance's
+ *  token won the seed claim — see seedCommerce. */
+const SEED_GUARD = "EXISTS (SELECT 1 FROM app_meta WHERE key = 'demo_commerce_seeded' AND value = ?)";
 
-  const existing = await client.execute("SELECT (SELECT COUNT(*) FROM products) + (SELECT COUNT(*) FROM orders) AS n");
-  if (Number(existing.rows[0]?.n ?? 0) > 0) return;
+/**
+ * Seeds the demo catalog and orders at most once per database.
+ *
+ * Everything — the claim marker, products, orders and timelines — goes into
+ * ONE write transaction. The marker stores a per-attempt token and every
+ * insert is conditional on that token, so:
+ *  - two cold-starting instances racing each other can't both seed (SQLite
+ *    serialises the transactions; the loser's inserts all match zero rows);
+ *  - a crash mid-seed rolls everything back, and the next start retries;
+ *  - a database that already has products or orders is never touched.
+ */
+export async function seedCommerce(client: Client): Promise<void> {
+  const marker = await client.execute("SELECT 1 FROM app_meta WHERE key = 'demo_commerce_seeded'");
+  if (marker.rows.length) return;
 
   const settingsRows = await client.execute("SELECT key, value FROM settings");
   const settings = Object.fromEntries(settingsRows.rows.map((r) => [String(r.key), String(r.value)]));
   const currency = settings.currency || "USD";
-  const prefix = settings.orderPrefix || "PO";
+  const prefix = /^[A-Z]{2,6}$/.test(settings.orderPrefix ?? "") ? settings.orderPrefix : "PO";
   const pct = Number(settings.depositPercent || 20);
+  const token = crypto.randomUUID();
 
-  await client.batch(
-    PRODUCTS.map((p) => ({
+  const statements: InStatement[] = [
+    {
+      sql: `INSERT OR IGNORE INTO app_meta (key, value)
+            SELECT 'demo_commerce_seeded',
+                   CASE WHEN (SELECT COUNT(*) FROM products) + (SELECT COUNT(*) FROM orders) = 0 THEN ? ELSE 'skipped' END`,
+      args: [token],
+    },
+    ...PRODUCTS.map((p) => ({
       sql: `INSERT INTO products (sku, name, description, price_cents, deposit_cents, release_date, max_quantity, status, campaign_id)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, (SELECT id FROM preorders WHERE name = ? ORDER BY id LIMIT 1))`,
-      args: [p.sku, p.name, p.description, p.price, p.deposit, daysFromNow(p.releaseIn, 9), p.cap, p.status, p.campaign],
+            SELECT ?, ?, ?, ?, ?, ?, ?, ?, (SELECT id FROM preorders WHERE name = ? ORDER BY id LIMIT 1) WHERE ${SEED_GUARD}`,
+      args: [p.sku, p.name, p.description, p.price, p.deposit, daysFromNow(p.releaseIn, 9), p.cap, p.status, p.campaign, token],
     })),
-    "write",
-  );
-  const ids = await client.execute("SELECT id, sku FROM products");
-  const idBySku = new Map(ids.rows.map((r) => [String(r.sku), Number(r.id)]));
+  ];
 
   const rand = mulberry32(20261221);
   const reserved = new Map<string, number>();
-  const statements: InStatement[] = [];
   const usedRefs = new Set<string>();
   const ORDER_COUNT = 46;
 
@@ -193,19 +206,20 @@ export async function seedCommerce(client: Client): Promise<void> {
     const phone = `+1 555 ${String(100 + Math.floor(rand() * 899))} ${String(1000 + Math.floor(rand() * 8999))}`;
     const depositUnit = p.deposit ?? Math.round((p.price * pct) / 100);
     const createdIso = created.toISOString();
-    const ship = daysFromNow(p.releaseIn + 3, 9);
+    const ship = daysFromNow(p.releaseIn, 9); // same rule as live orders: ships on release
     const source = rand() < 0.65 ? "portal" : "admin";
 
     statements.push({
       sql: `INSERT INTO orders (reference, customer_name, email, phone, phone_digits, shipping_address, customer_note,
               product_id, item_name, sku, unit_price_cents, quantity, total_cents, deposit_cents, currency,
               status, payment_status, source, estimated_ship_date, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            SELECT ?, ?, ?, ?, ?, ?, ?, (SELECT id FROM products WHERE sku = ?), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+            WHERE ${SEED_GUARD}`,
       args: [
         ref, `${first} ${last}`, email, phone, phone.replace(/\D/g, ""),
         CITIES[Math.floor(rand() * CITIES.length)], NOTES[Math.floor(rand() * NOTES.length)],
-        idBySku.get(p.sku) ?? null, p.name, p.sku, p.price, qty, p.price * qty, depositUnit * qty, currency,
-        status, payment, source, ship, createdIso, createdIso,
+        p.sku, p.name, p.sku, p.price, qty, p.price * qty, depositUnit * qty, currency,
+        status, payment, source, ship, createdIso, createdIso, token,
       ],
     });
 
@@ -225,8 +239,9 @@ export async function seedCommerce(client: Client): Promise<void> {
     }
     for (const [type, message, at] of events) {
       statements.push({
-        sql: "INSERT INTO order_events (order_id, type, message, created_at) SELECT id, ?, ?, ? FROM orders WHERE reference = ?",
-        args: [type, message, at, ref],
+        sql: `INSERT INTO order_events (order_id, type, message, created_at)
+              SELECT id, ?, ?, ? FROM orders WHERE reference = ? AND ${SEED_GUARD}`,
+        args: [type, message, at, ref, token],
       });
     }
   }

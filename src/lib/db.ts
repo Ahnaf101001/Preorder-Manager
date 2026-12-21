@@ -126,26 +126,29 @@ async function createDbClient(): Promise<{ client: Client; mode: DatabaseMode }>
 async function initSchema(client: Client): Promise<void> {
   await client.batch([...SCHEMA, ...LEGACY_DATE_MIGRATIONS], "write");
 
-  // Seed demo data at most once per database. Several serverless instances
-  // can cold-start at the same moment, so the claim must be atomic: the
-  // marker row's PRIMARY KEY guarantees exactly one INSERT succeeds. The seed
-  // only runs into an empty table, so existing data (or a user who deleted
-  // every row) is never touched.
-  const claim = await client.execute(
-    "INSERT OR IGNORE INTO app_meta (key, value) VALUES ('demo_seeded', strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))",
-  );
-  if (claim.rowsAffected === 1) {
-    const count = await client.execute("SELECT COUNT(*) AS n FROM preorders");
-    if (Number(count.rows[0]?.n ?? 0) === 0) {
-      await client.batch(
-        sampleRows().map((args) => ({
+  // Seed demo campaigns at most once per database. The claim and the inserts
+  // share ONE transaction: the marker row (PRIMARY KEY) stores a per-attempt
+  // token, and each insert only runs if this attempt's token won. Racing cold
+  // starts can't double-seed, a failure mid-seed rolls back and is retried,
+  // and a table that already has rows (or was emptied by a user) is untouched.
+  const marker = await client.execute("SELECT 1 FROM app_meta WHERE key = 'demo_seeded'");
+  if (!marker.rows.length) {
+    const token = crypto.randomUUID();
+    await client.batch(
+      [
+        {
+          sql: `INSERT OR IGNORE INTO app_meta (key, value)
+                SELECT 'demo_seeded', CASE WHEN (SELECT COUNT(*) FROM preorders) = 0 THEN ? ELSE 'skipped' END`,
+          args: [token],
+        },
+        ...sampleRows().map((row) => ({
           sql: `INSERT INTO preorders (name, products, preorder_when, starts_at, ends_at, status)
-                VALUES (?, ?, ?, ?, ?, ?)`,
-          args,
+                SELECT ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM app_meta WHERE key = 'demo_seeded' AND value = ?)`,
+          args: [...row, token],
         })),
-        "write",
-      );
-    }
+      ],
+      "write",
+    );
   }
 
   // Catalog, customer orders and store settings (same once-only claim).

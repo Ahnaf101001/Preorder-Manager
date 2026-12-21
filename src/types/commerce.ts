@@ -111,6 +111,8 @@ export interface PublicProduct {
   deposit_cents: number;
   release_date: string | null;
   remaining: number | null;
+  /** Fewer than ~20% of a capped run left (and not sold out). */
+  low_stock: boolean;
   orderable: boolean;
   availability: "available" | "sold_out" | "coming_soon" | "closed";
   campaign_name: string | null;
