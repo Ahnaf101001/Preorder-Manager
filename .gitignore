@@ -31,6 +31,7 @@ next-env.d.ts
 # netlify
 .netlify/
 
-# stray database files created by the local tursodb CLI
-auth
-auth-wal
+# stray database files created by the local tursodb CLI (root only —
+# an unanchored "auth" would also hide src/app/api/auth)
+/auth
+/auth-wal
